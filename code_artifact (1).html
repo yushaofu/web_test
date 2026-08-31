@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>抽籤系統</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        theme: {
+                            red: '#ef4444',
+                            deepRed: '#dc2626',
+                            orange: '#f97316',
+                            deepOrange: '#ea580c',
+                            green: '#10b981',
+                            deepGreen: '#059669',
+                            lightGreen: '#ecfdf5',
+                            lightOrange: '#fff7ed',
+                            lightRed: '#fef2f2'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
+        
+        body {
+            font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #fff7ed 0%, #ffffff 50%, #ecfdf5 100%);
+            color: #1e293b;
+            min-height: 100vh;
+        }
+
+        /* Glassmorphism elements */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(249, 115, 22, 0.12);
+        }
+
+        .glass-input {
+            background: rgba(255, 255, 255, 0.95);
+            border: 1px solid #e2e8f0;
+        }
+        .glass-input:focus {
+            border-color: #f97316;
+            box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.15);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(241, 245, 249, 0.8);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(249, 115, 22, 0.25);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(249, 115, 22, 0.45);
+        }
+
+        /* Marquee Light Bulbs Animation */
+        @keyframes bulbGlow {
+            0%, 100% { opacity: 1; filter: drop-shadow(0 0 6px rgba(249, 115, 22, 0.8)); }
+            50% { opacity: 0.3; filter: drop-shadow(0 0 1px rgba(249, 115, 22, 0.2)); }
+        }
+        .bulb-even {
+            animation: bulbGlow 1s infinite ease-in-out;
+        }
+        .bulb-odd {
+            animation: bulbGlow 1s infinite ease-in-out 0.5s;
+        }
+
+        /* Horizontal Marquee Window Gradient Overlay */
+        .marquee-stage-shadow {
+            background: linear-gradient(to right, 
+                rgba(255,255,255,1) 0%, 
+                rgba(255,255,255,0) 18%, 
+                rgba(255,255,255,0) 82%, 
+                rgba(255,255,255,1) 100%);
+        }
+
+        /* Drawer transition */
+        .drawer-overlay {
+            transition: opacity 0.3s ease;
+        }
+        .drawer-content {
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+    </style>
+</head>
+<body class="flex flex-col justify-between selection:bg-orange-500 selection:text-white antialiased min-h-screen">
+
+    <!-- Header -->
+    <header class="border-b border-orange-100 glass-panel sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-rose-500 via-orange-500 to-amber-400 flex items-center justify-center shadow-md shadow-orange-500/20">
+                    <i data-lucide="sparkles" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-extrabold tracking-tight bg-gradient-to-r from-rose-600 via-orange-600 to-emerald-600 bg-clip-text text-transparent">
+                        抽籤系統
+                    </h1>
+                    <p class="text-xs text-slate-500 font-medium">Stylish Weighted Lucky Marquee</p>
+                </div>
+            </div>
+
+            <!-- Action buttons header -->
+            <div class="flex items-center gap-3">
+                <button id="soundToggleBtn" onclick="toggleSound()" class="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-orange-300 text-slate-700 text-xs font-semibold flex items-center gap-2 shadow-sm transition">
+                    <i data-lucide="volume-2" id="soundIcon" class="w-4 h-4 text-orange-500"></i>
+                    <span id="soundText" class="hidden sm:inline">音效：開啟</span>
+                </button>
+
+                <!-- Open Settings Drawer Button -->
+                <button onclick="toggleSettingsDrawer(true)" class="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-emerald-500/20 active:scale-95 transition">
+                    <i data-lucide="sliders" class="w-4 h-4"></i>
+                    <span>設定名單</span>
+                    <span id="headerBadge" class="bg-white/20 text-white px-2 py-0.5 rounded-full font-mono text-[11px]">0</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Layout (Centered Stage) -->
+    <main class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-1 flex flex-col gap-8 items-center">
+        
+        <!-- Marquee Interactive Stage Card -->
+        <div class="w-full glass-panel rounded-3xl p-6 sm:p-10 shadow-xl shadow-orange-500/5 flex flex-col items-center justify-center relative overflow-hidden border border-orange-200/80">
+            
+            <!-- Controls bar on top of marquee -->
+            <div class="w-full max-w-2xl flex items-center justify-center mb-8 z-10 bg-white/95 p-3.5 rounded-2xl border border-orange-100 shadow-sm">
+                <!-- Number of winners to draw -->
+                <div class="flex items-center gap-3">
+                    <label for="winnerCount" class="text-sm font-extrabold text-slate-700">抽取名額：</label>
+                    <select id="winnerCount" class="glass-input text-sm font-bold text-slate-700 rounded-xl px-4 py-1.5 focus:outline-none cursor-pointer border border-orange-200 shadow-inner">
+                        <option value="1">1 位</option>
+                        <option value="2">2 位</option>
+                        <option value="3">3 位</option>
+                        <option value="5">5 位</option>
+                        <option value="10">10 位</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- MARQUEE DISPLAY FRAME -->
+            <div class="w-full max-w-2xl relative my-2">
+                <!-- Top & Bottom Light Strip Decor -->
+                <div class="flex justify-between px-4 mb-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-orange-400 bulb-even"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-red-500 bulb-odd"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 bulb-even"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400 bulb-odd"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-orange-400 bulb-even"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-red-500 bulb-odd"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 bulb-even"></span>
+                </div>
+
+                <!-- Main Slot Machine Container -->
+                <div class="relative bg-gradient-to-r from-orange-500 via-rose-500 to-red-500 p-2.5 rounded-3xl shadow-2xl">
+                    <!-- Glass Window Inner Frame -->
+                    <div class="relative bg-white rounded-2xl h-40 overflow-hidden flex items-center border-2 border-orange-200">
+                        
+                        <!-- Center Target Frame Marker -->
+                        <div class="absolute left-1/2 top-0 bottom-0 -translate-x-1/2 w-52 z-20 pointer-events-none rounded-2xl border-4 border-amber-400 bg-amber-400/10 shadow-lg shadow-amber-500/20 flex flex-col justify-between items-center py-1">
+                            <i data-lucide="chevron-down" class="w-6 h-6 text-amber-500 animate-bounce"></i>
+                            <i data-lucide="chevron-up" class="w-6 h-6 text-amber-500 animate-bounce"></i>
+                        </div>
+
+                        <!-- Side Fade Mask Overlay -->
+                        <div class="absolute inset-0 z-10 pointer-events-none marquee-stage-shadow"></div>
+
+                        <!-- Rolling Track Canvas -->
+                        <div class="w-full h-full flex items-center">
+                            <canvas id="marqueeCanvas" width="800" height="160" class="w-full h-full"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-between px-4 mt-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 bulb-odd"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400 bulb-even"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-orange-400 bulb-odd"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-red-500 bulb-even"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 bulb-odd"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400 bulb-even"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-orange-400 bulb-odd"></span>
+                </div>
+            </div>
+
+            <!-- Draw Button -->
+            <div class="mt-8 z-10 flex flex-col items-center gap-2">
+                <button id="drawBtn" onclick="startDraw()" 
+                    class="px-14 py-4 bg-gradient-to-r from-red-500 via-orange-500 to-amber-500 hover:from-red-600 hover:to-orange-600 text-white font-black text-xl rounded-2xl shadow-xl shadow-orange-500/30 active:scale-95 transition-all duration-200 flex items-center gap-3 tracking-wider">
+                    <i data-lucide="play" class="w-7 h-7 fill-current"></i>
+                    <span>開始抽籤</span>
+                </button>
+                <p id="emptyPromptText" class="text-xs text-rose-500 font-medium hidden">⚠️ 目前尚無抽籤對象，請先點擊右上角「設定名單」</p>
+            </div>
+        </div>
+
+        <!-- History Log Box -->
+        <div class="w-full max-w-3xl glass-panel rounded-2xl p-5 shadow-xl shadow-orange-500/5">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-bold text-slate-700 flex items-center gap-2">
+                    <i data-lucide="history" class="w-4 h-4 text-emerald-600"></i> 中獎紀錄歷史
+                </h3>
+                <div class="flex gap-2">
+                    <button onclick="copyHistory()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition font-medium flex items-center gap-1">
+                        <i data-lucide="copy" class="w-3 h-3 text-slate-500"></i> 複製結果
+                    </button>
+                    <button onclick="clearHistory()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 transition font-medium">
+                        清空
+                    </button>
+                </div>
+            </div>
+
+            <div id="historyList" class="space-y-2 max-h-40 overflow-y-auto pr-1 text-xs">
+                <div class="text-center py-6 text-slate-400 font-medium">尚無抽籤紀錄</div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="py-4 text-center text-xs text-slate-400 border-t border-orange-100 font-medium">
+        抽籤系統 &copy; 2026 Vibrant Marquee Edition
+    </footer>
+
+    <!-- Slide-over Settings Drawer / Panel -->
+    <div id="settingsDrawer" class="fixed inset-0 z-50 overflow-hidden hidden">
+        <!-- Overlay backdrop -->
+        <div id="drawerOverlay" onclick="toggleSettingsDrawer(false)" class="drawer-overlay absolute inset-0 bg-slate-900/40 backdrop-blur-sm opacity-0"></div>
+
+        <div class="fixed inset-y-0 right-0 max-w-full flex pl-10">
+            <!-- Drawer Panel Container -->
+            <div id="drawerContent" class="drawer-content w-screen max-w-md bg-white/95 backdrop-blur-xl shadow-2xl border-l border-orange-100 translate-x-full flex flex-col justify-between p-6">
+                
+                <!-- Drawer Header -->
+                <div>
+                    <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
+                        <div class="flex items-center gap-2">
+                            <div class="w-8 h-8 rounded-lg bg-orange-100 text-orange-600 flex items-center justify-center">
+                                <i data-lucide="sliders" class="w-4 h-4"></i>
+                            </div>
+                            <h2 class="text-base font-bold text-slate-800">抽籤名單與規則設定</h2>
+                        </div>
+                        <button onclick="toggleSettingsDrawer(false)" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+                            <i data-lucide="x" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+
+                    <!-- Rule Options Panel -->
+                    <div class="bg-orange-50/60 rounded-xl p-3 mb-5 border border-orange-100">
+                        <label class="flex items-center gap-2 cursor-pointer select-none">
+                            <input type="checkbox" id="allowRepeat" class="w-4 h-4 rounded accent-orange-500 border-slate-300 text-orange-500 focus:ring-orange-400">
+                            <span class="text-xs font-bold text-slate-700">允許重複中獎</span>
+                        </label>
+                        <p class="text-[11px] text-slate-400 mt-1 pl-6">勾選後，同一位成員可在單次抽籤中被多次抽中。</p>
+                    </div>
+
+                    <!-- Single Add Form -->
+                    <form id="addForm" onsubmit="handleAddParticipant(event)" class="space-y-3 mb-6">
+                        <div class="grid grid-cols-12 gap-2">
+                            <div class="col-span-7">
+                                <input type="text" id="inputName" placeholder="姓名 / 項目名稱" required
+                                    class="w-full glass-input rounded-xl px-3.5 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none transition">
+                            </div>
+                            <div class="col-span-5">
+                                <div class="relative">
+                                    <input type="number" id="inputWeight" placeholder="權重" min="1" max="1000" value="1" required
+                                        class="w-full glass-input rounded-xl pl-3.5 pr-8 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none transition">
+                                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-medium">倍</span>
+                                </div>
+                            </div>
+                        </div>
+                        <button type="submit" 
+                            class="w-full py-2.5 bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 active:scale-[0.99] text-white text-sm font-semibold rounded-xl shadow-md shadow-orange-500/20 flex items-center justify-center gap-2 transition">
+                            <i data-lucide="plus-circle" class="w-4 h-4"></i> 新增對象
+                        </button>
+                    </form>
+
+                    <!-- Quick Action Buttons -->
+                    <div class="flex items-center justify-between pb-3 text-xs text-slate-500 font-semibold border-b border-slate-100 mb-2">
+                        <div class="flex items-center gap-2">
+                            <span>參與名單</span>
+                            <span id="totalCountBadge" class="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-mono text-[11px] border border-emerald-200">0 人</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="openBatchModal()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 transition flex items-center gap-1">
+                                <i data-lucide="file-text" class="w-3 h-3 text-emerald-600"></i> 匯入
+                            </button>
+                            <button onclick="loadSampleData()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-orange-50 text-slate-600 hover:text-orange-600 transition">
+                                範例
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Scrollable Participant List -->
+                    <div id="participantList" class="space-y-2 overflow-y-auto max-h-[calc(100vh-420px)] pr-1">
+                        <!-- Dynamic rendering here -->
+                    </div>
+                </div>
+
+                <!-- Drawer Footer Actions -->
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
+                    <button onclick="clearAllParticipants()" class="text-xs px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition flex items-center gap-1 font-semibold">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> 清空全部
+                    </button>
+                    <button onclick="toggleSettingsDrawer(false)" class="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-md shadow-emerald-600/20">
+                        完成並返回抽籤
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Batch Import Modal -->
+    <div id="batchModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm hidden">
+        <div class="bg-white rounded-2xl p-6 w-full max-w-lg mx-4 shadow-2xl border border-orange-100">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="file-text" class="w-5 h-5 text-orange-500"></i> 批次匯入名單
+                </h3>
+                <button onclick="closeBatchModal()" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <p class="text-xs text-slate-500 mb-2 font-medium">
+                每行輸入一個項目，格式可為「<span class="text-orange-600 font-bold">名字, 權重</span>」或僅「<span class="text-orange-600 font-bold">名字</span>」（預設權重為 1）：
+            </p>
+
+            <textarea id="batchTextarea" rows="8" placeholder="王小明, 3&#10;李小華, 1&#10;張大同&#10;陳美麗, 5"
+                class="w-full glass-input rounded-xl p-3 text-xs font-mono text-slate-800 placeholder-slate-400 focus:outline-none mb-4 resize-none"></textarea>
+
+            <div class="flex justify-end gap-3">
+                <button onclick="closeBatchModal()" class="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition">取消</button>
+                <button onclick="processBatchImport()" class="px-5 py-2 text-xs font-semibold rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 text-white hover:from-orange-600 hover:to-rose-600 shadow-md shadow-orange-500/20 transition">匯入名單</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Winner Announcement Modal (Simplified & Enlarged Winner Names) -->
+    <div id="winnerModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-md hidden transition-opacity duration-300">
+        <!-- Canvas for Confetti -->
+        <canvas id="confettiCanvas" class="absolute inset-0 pointer-events-none z-10"></canvas>
+        
+        <div class="bg-white rounded-3xl p-8 w-full max-w-md mx-4 shadow-2xl border-2 border-orange-400 text-center relative z-20 transform scale-95 transition-transform duration-300" id="winnerModalCard">
+            <!-- Top Icon -->
+            <div class="w-20 h-20 bg-gradient-to-tr from-amber-400 via-orange-500 to-red-500 rounded-full flex items-center justify-center mx-auto mb-6 shadow-xl shadow-orange-500/30 animate-bounce">
+                <i data-lucide="trophy" class="w-10 h-10 text-white"></i>
+            </div>
+
+            <!-- Winner List Container (Enlarged Name Display) -->
+            <div id="winnerNamesDisplay" class="space-y-4 mb-8 max-h-72 overflow-y-auto">
+                <!-- Winners rendered here dynamically -->
+            </div>
+
+            <button onclick="closeWinnerModal()" 
+                class="w-full py-3.5 bg-gradient-to-r from-emerald-500 via-orange-500 to-red-500 hover:from-emerald-600 hover:to-red-600 text-white font-extrabold text-lg rounded-xl shadow-lg shadow-orange-500/25 transition">
+                確定並關閉
+            </button>
+        </div>
+    </div>
+
+    <!-- Application Logic Script -->
+    <script>
+        // State Management
+        let participants = [];
+        let historyLogs = [];
+        let isSpinning = false;
+        let soundEnabled = true;
+
+        // Theme Card Background Colors
+        const cardColors = [
+            '#ef4444', // Red
+            '#f97316', // Orange
+            '#10b981', // Green
+            '#f59e0b', // Amber
+            '#dc2626', // Deep Red
+            '#059669', // Deep Green
+            '#ea580c'  // Deep Orange
+        ];
+
+        // Web Audio API Sound Synthesizer
+        let audioCtx = null;
+        function getAudioContext() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            return audioCtx;
+        }
+
+        function playTickSound() {
+            if (!soundEnabled) return;
+            try {
+                const ctx = getAudioContext();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(750, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(220, ctx.currentTime + 0.05);
+                
+                gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.05);
+                
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                
+                osc.start();
+                osc.stop(ctx.currentTime + 0.05);
+            } catch (e) {}
+        }
+
+        function playFanfareSound() {
+            if (!soundEnabled) return;
+            try {
+                const ctx = getAudioContext();
+                const notes = [261.63, 329.63, 392.00, 523.25, 659.25]; // C E G C E
+                notes.forEach((freq, i) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.08);
+                    
+                    gain.gain.setValueAtTime(0.2, ctx.currentTime + i * 0.08);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.08 + 0.4);
+                    
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    
+                    osc.start(ctx.currentTime + i * 0.08);
+                    osc.stop(ctx.currentTime + i * 0.08 + 0.4);
+                });
+            } catch(e) {}
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const soundText = document.getElementById('soundText');
+            const soundIcon = document.getElementById('soundIcon');
+            if (soundEnabled) {
+                soundText.innerText = "音效：開啟";
+                soundIcon.setAttribute('data-lucide', 'volume-2');
+                soundIcon.classList.remove('text-slate-400');
+                soundIcon.classList.add('text-orange-500');
+            } else {
+                soundText.innerText = "音效：靜音";
+                soundIcon.setAttribute('data-lucide', 'volume-x');
+                soundIcon.classList.remove('text-orange-500');
+                soundIcon.classList.add('text-slate-400');
+            }
+            lucide.createIcons();
+        }
+
+        // Drawer Controls
+        function toggleSettingsDrawer(open) {
+            const drawer = document.getElementById('settingsDrawer');
+            const overlay = document.getElementById('drawerOverlay');
+            const content = document.getElementById('drawerContent');
+
+            if (open) {
+                drawer.classList.remove('hidden');
+                setTimeout(() => {
+                    overlay.classList.remove('opacity-0');
+                    content.classList.remove('translate-x-full');
+                }, 10);
+            } else {
+                overlay.classList.add('opacity-0');
+                content.classList.add('translate-x-full');
+                setTimeout(() => {
+                    drawer.classList.add('hidden');
+                }, 300);
+            }
+        }
+
+        // --- MARQUEE CANVAS RENDERING LOGIC ---
+        const marqueeCanvas = document.getElementById('marqueeCanvas');
+        const mCtx = marqueeCanvas.getContext('2d');
+        let marqueeOffset = 0; // Current scroll offset X
+        
+        const CARD_WIDTH = 180;
+        const CARD_GAP = 16;
+        const ITEM_SPAN = CARD_WIDTH + CARD_GAP;
+
+        function getTotalWeight() {
+            return participants.reduce((acc, curr) => acc + curr.weight, 0);
+        }
+
+        // Generate weighted extended sequence for seamless marquee loop
+        function getMarqueeSequence() {
+            if (participants.length === 0) return [];
+            let list = [];
+            for (let r = 0; r < 40; r++) {
+                participants.forEach(p => list.push(p));
+            }
+            return list;
+        }
+
+        function renderMarqueeStage() {
+            const width = marqueeCanvas.width;
+            const height = marqueeCanvas.height;
+            mCtx.clearRect(0, 0, width, height);
+
+            if (participants.length === 0) {
+                mCtx.fillStyle = '#94a3b8';
+                mCtx.font = 'bold 18px Plus Jakarta Sans, sans-serif';
+                mCtx.textAlign = 'center';
+                mCtx.textBaseline = 'middle';
+                mCtx.fillText('請點擊「設定名單」以新增成員數據', width / 2, height / 2);
+                return;
+            }
+
+            const sequence = getMarqueeSequence();
+            const centerX = width / 2;
+
+            sequence.forEach((item, idx) => {
+                const x = idx * ITEM_SPAN - marqueeOffset;
+
+                // Render only visible cards
+                if (x + CARD_WIDTH > -120 && x < width + 120) {
+                    const cardColor = cardColors[idx % cardColors.length];
+                    const distFromCenter = Math.abs((x + CARD_WIDTH / 2) - centerX);
+                    const isTarget = distFromCenter < (CARD_WIDTH / 2);
+
+                    mCtx.save();
+                    
+                    // Card background shadow
+                    mCtx.shadowColor = isTarget ? 'rgba(249, 115, 22, 0.4)' : 'rgba(0, 0, 0, 0.08)';
+                    mCtx.shadowBlur = isTarget ? 16 : 4;
+                    mCtx.shadowOffsetY = 4;
+
+                    // Draw Rounded Card Rectangle
+                    const cardY = 16;
+                    const cardH = height - 32;
+                    const cornerRadius = 18;
+
+                    mCtx.beginPath();
+                    mCtx.roundRect(x, cardY, CARD_WIDTH, cardH, cornerRadius);
+                    mCtx.fillStyle = isTarget ? cardColor : '#ffffff';
+                    mCtx.fill();
+                    
+                    mCtx.lineWidth = isTarget ? 4 : 2;
+                    mCtx.strokeStyle = isTarget ? '#f59e0b' : '#e2e8f0';
+                    mCtx.stroke();
+                    mCtx.restore();
+
+                    // Text Content (Larger Font Sizes)
+                    mCtx.save();
+                    mCtx.textAlign = 'center';
+                    mCtx.textBaseline = 'middle';
+                    
+                    mCtx.fillStyle = isTarget ? '#ffffff' : '#1e293b';
+                    // Font sizes: Target 24px Bold, Normal 18px Bold
+                    mCtx.font = isTarget ? '900 24px Plus Jakarta Sans, sans-serif' : '700 18px Plus Jakarta Sans, sans-serif';
+                    
+                    let displayName = item.name;
+                    if (displayName.length > 7) displayName = displayName.substring(0, 6) + '…';
+                    mCtx.fillText(displayName, x + CARD_WIDTH / 2, cardY + cardH / 2);
+
+                    mCtx.restore();
+                }
+            });
+        }
+
+        // Participant UI Update
+        function updateParticipantListUI() {
+            const listEl = document.getElementById('participantList');
+            const totalWeight = getTotalWeight();
+            
+            document.getElementById('totalCountBadge').innerText = `${participants.length} 人`;
+            document.getElementById('headerBadge').innerText = `${participants.length}`;
+
+            const emptyPrompt = document.getElementById('emptyPromptText');
+            if (participants.length === 0) {
+                if (emptyPrompt) emptyPrompt.classList.remove('hidden');
+                listEl.innerHTML = `<div class="text-center py-12 text-slate-400 text-xs font-medium">目前尚無成員，請在上方輸入新增或批次匯入名單</div>`;
+                renderMarqueeStage();
+                return;
+            } else {
+                if (emptyPrompt) emptyPrompt.classList.add('hidden');
+            }
+
+            listEl.innerHTML = participants.map((p, index) => {
+                const prob = totalWeight > 0 ? ((p.weight / totalWeight) * 100).toFixed(1) : 0;
+                const color = cardColors[index % cardColors.length];
+                return `
+                    <div class="flex items-center justify-between p-2.5 rounded-xl bg-white hover:bg-orange-50/50 border border-slate-200/80 hover:border-orange-200 transition shadow-sm">
+                        <div class="flex items-center gap-2.5 overflow-hidden">
+                            <span class="w-3.5 h-3.5 rounded-full shrink-0 shadow-sm" style="background-color: ${color}"></span>
+                            <span class="text-xs font-bold text-slate-700 truncate max-w-[120px]" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <div class="flex items-center gap-1 bg-slate-50 px-2 py-0.5 rounded-lg border border-slate-200">
+                                <button onclick="adjustWeight(${index}, -1)" class="text-slate-500 hover:text-orange-600 px-1 font-bold">-</button>
+                                <span class="text-xs font-mono font-bold w-6 text-center text-slate-800">${p.weight}</span>
+                                <button onclick="adjustWeight(${index}, 1)" class="text-slate-500 hover:text-orange-600 px-1 font-bold">+</button>
+                            </div>
+                            <span class="text-xs font-mono font-bold text-emerald-600 w-12 text-right">${prob}%</span>
+                            <button onclick="removeParticipant(${index})" class="text-slate-400 hover:text-rose-500 transition ml-1">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+            renderMarqueeStage();
+        }
+
+        // Actions
+        function handleAddParticipant(e) {
+            e.preventDefault();
+            const nameInput = document.getElementById('inputName');
+            const weightInput = document.getElementById('inputWeight');
+
+            const name = nameInput.value.trim();
+            const weight = parseInt(weightInput.value, 10);
+
+            if (!name || isNaN(weight) || weight <= 0) return;
+
+            participants.push({ name, weight });
+            nameInput.value = '';
+            weightInput.value = '1';
+            nameInput.focus();
+
+            updateParticipantListUI();
+        }
+
+        function adjustWeight(index, delta) {
+            if (participants[index]) {
+                participants[index].weight = Math.max(1, participants[index].weight + delta);
+                updateParticipantListUI();
+            }
+        }
+
+        function removeParticipant(index) {
+            participants.splice(index, 1);
+            updateParticipantListUI();
+        }
+
+        function clearAllParticipants() {
+            if (participants.length === 0) return;
+            if (confirm('確定要清空目前的所有抽籤名單嗎？')) {
+                participants = [];
+                updateParticipantListUI();
+            }
+        }
+
+        function loadSampleData() {
+            participants = [
+                { name: '王大明', weight: 1 },
+                { name: '李小華 (特惠權重)', weight: 3 },
+                { name: '張美麗', weight: 1 },
+                { name: '陳建宏', weight: 2 },
+                { name: '林志豪', weight: 1 }
+            ];
+            updateParticipantListUI();
+        }
+
+        // Batch Import
+        function openBatchModal() {
+            document.getElementById('batchModal').classList.remove('hidden');
+        }
+        function closeBatchModal() {
+            document.getElementById('batchModal').classList.add('hidden');
+        }
+        function processBatchImport() {
+            const text = document.getElementById('batchTextarea').value;
+            const lines = text.split('\n');
+            let importedCount = 0;
+
+            lines.forEach(line => {
+                const trimmed = line.trim();
+                if (trimmed) {
+                    const parts = trimmed.split(/[,，]/);
+                    const name = parts[0].trim();
+                    let weight = 1;
+                    if (parts.length > 1) {
+                        const parsedW = parseInt(parts[1].trim(), 10);
+                        if (!isNaN(parsedW) && parsedW > 0) weight = parsedW;
+                    }
+                    if (name) {
+                        participants.push({ name, weight });
+                        importedCount++;
+                    }
+                }
+            });
+
+            if (importedCount > 0) {
+                updateParticipantListUI();
+                document.getElementById('batchTextarea').value = '';
+                closeBatchModal();
+            } else {
+                alert('未偵測到有效的名單內容，請重新輸入。');
+            }
+        }
+
+        // Weighted Random Picker
+        function pickWeightedWinner(currentList) {
+            const totalW = currentList.reduce((acc, curr) => acc + curr.weight, 0);
+            if (totalW <= 0) return null;
+
+            let random = Math.random() * totalW;
+            for (let item of currentList) {
+                if (random < item.weight) {
+                    return item;
+                }
+                random -= item.weight;
+            }
+            return currentList[currentList.length - 1];
+        }
+
+        // Marquee Draw Spin Animation with Dramatic Suspense Deceleration
+        function startDraw() {
+            if (isSpinning) return;
+            if (participants.length === 0) {
+                toggleSettingsDrawer(true);
+                return;
+            }
+
+            const winnerCount = parseInt(document.getElementById('winnerCount').value, 10);
+            const allowRepeat = document.getElementById('allowRepeat').checked;
+
+            if (!allowRepeat && winnerCount > participants.length) {
+                alert(`目前名單只有 ${participants.length} 人，無法不重複抽取 ${winnerCount} 位中獎者！`);
+                return;
+            }
+
+            isSpinning = true;
+            document.getElementById('drawBtn').disabled = true;
+            document.getElementById('drawBtn').classList.add('opacity-50', 'cursor-not-allowed');
+
+            // Pick Winners logic
+            let pool = [...participants];
+            let winners = [];
+
+            for (let i = 0; i < winnerCount; i++) {
+                const winner = pickWeightedWinner(pool);
+                if (winner) {
+                    winners.push(winner);
+                    if (!allowRepeat) {
+                        pool = pool.filter(p => p !== winner);
+                    }
+                }
+            }
+
+            const primaryWinner = winners[0];
+            const sequence = getMarqueeSequence();
+
+            // Find target card index in sequence (in the later loop portion to allow long scrolling effect)
+            let targetIdx = -1;
+            for (let i = sequence.length - participants.length; i >= 0; i--) {
+                if (sequence[i] === primaryWinner) {
+                    targetIdx = i;
+                    break;
+                }
+            }
+
+            if (targetIdx === -1) targetIdx = Math.floor(sequence.length / 2);
+
+            // Distance calculation to align target card under center frame
+            const centerX = marqueeCanvas.width / 2;
+            const finalOffsetX = (targetIdx * ITEM_SPAN) - centerX + (CARD_WIDTH / 2);
+
+            const startOffsetX = marqueeOffset;
+            const totalDistance = finalOffsetX - startOffsetX;
+            
+            // Extended total duration to 5.5 seconds for dramatic suspense
+            const duration = 5500; 
+            const startTime = performance.now();
+            let lastSoundTime = 0;
+
+            function animateMarquee(currentTime) {
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                
+                // High-order Ease-Out (Quartic 4.5) for intense dramatic slowdown near the end
+                const easeOut = 1 - Math.pow(1 - progress, 4.5);
+                marqueeOffset = startOffsetX + totalDistance * easeOut;
+
+                // Sound ticks with exponentially increasing intervals as it slows down
+                const dynamicSoundInterval = 60 + Math.pow(progress, 3.5) * 580;
+                if (progress < 0.99 && (currentTime - lastSoundTime > dynamicSoundInterval)) {
+                    playTickSound();
+                    lastSoundTime = currentTime;
+                }
+
+                renderMarqueeStage();
+
+                if (progress < 1) {
+                    requestAnimationFrame(animateMarquee);
+                } else {
+                    isSpinning = false;
+                    document.getElementById('drawBtn').disabled = false;
+                    document.getElementById('drawBtn').classList.remove('opacity-50', 'cursor-not-allowed');
+
+                    playFanfareSound();
+                    showWinnerModal(winners);
+                    recordHistory(winners);
+                }
+            }
+
+            requestAnimationFrame(animateMarquee);
+        }
+
+        // Winner Modal & Confetti (Enlarged Winner Names Display)
+        function showWinnerModal(winners) {
+            const modal = document.getElementById('winnerModal');
+            const display = document.getElementById('winnerNamesDisplay');
+            
+            display.innerHTML = winners.map((w, idx) => `
+                <div class="p-4 bg-gradient-to-r from-orange-50 via-rose-50 to-emerald-50 border-2 border-orange-300/80 rounded-2xl flex flex-col items-center justify-center shadow-md gap-1">
+                    ${winners.length > 1 ? `<span class="text-xs font-extrabold text-orange-600 bg-orange-100 px-3 py-0.5 rounded-full">第 ${idx + 1} 位</span>` : ''}
+                    <span class="text-3xl sm:text-4xl font-black text-slate-800 tracking-wide break-all my-1">${escapeHtml(w.name)}</span>
+                </div>
+            `).join('');
+
+            modal.classList.remove('hidden');
+            startConfetti();
+        }
+
+        function closeWinnerModal() {
+            document.getElementById('winnerModal').classList.add('hidden');
+            stopConfetti();
+        }
+
+        // History Operations
+        function recordHistory(winners) {
+            const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const winnerNames = winners.map(w => w.name).join(', ');
+
+            historyLogs.unshift({ time: timeStr, names: winnerNames });
+            renderHistoryUI();
+        }
+
+        function renderHistoryUI() {
+            const container = document.getElementById('historyList');
+            if (historyLogs.length === 0) {
+                container.innerHTML = `<div class="text-center py-6 text-slate-400 font-medium">尚無抽籤紀錄</div>`;
+                return;
+            }
+
+            container.innerHTML = historyLogs.map(log => `
+                <div class="flex items-center justify-between p-2.5 rounded-lg bg-white border border-slate-200/80 shadow-sm">
+                    <span class="text-slate-800 font-bold truncate max-w-[200px] text-sm">${escapeHtml(log.names)}</span>
+                    <span class="text-[11px] font-mono text-slate-400 font-semibold">${log.time}</span>
+                </div>
+            `).join('');
+        }
+
+        function clearHistory() {
+            historyLogs = [];
+            renderHistoryUI();
+        }
+
+        function copyHistory() {
+            if (historyLogs.length === 0) {
+                alert('目前無紀錄可複製');
+                return;
+            }
+            const text = historyLogs.map(l => `[${l.time}] ${l.names}`).join('\n');
+            navigator.clipboard.writeText(text).then(() => {
+                alert('中獎歷史紀錄已複製至剪貼簿！');
+            });
+        }
+
+        // Confetti Engine
+        let confettiAnimationId = null;
+        function startConfetti() {
+            const cCanvas = document.getElementById('confettiCanvas');
+            const cCtx = cCanvas.getContext('2d');
+            cCanvas.width = window.innerWidth;
+            cCanvas.height = window.innerHeight;
+
+            const particles = [];
+            const colors = ['#ef4444', '#f97316', '#10b981', '#f59e0b', '#dc2626', '#34d399'];
+
+            for (let i = 0; i < 90; i++) {
+                particles.push({
+                    x: Math.random() * cCanvas.width,
+                    y: Math.random() * cCanvas.height - cCanvas.height,
+                    size: Math.random() * 8 + 4,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    speedY: Math.random() * 3 + 2,
+                    speedX: Math.random() * 2 - 1,
+                    rotation: Math.random() * 360,
+                    rotSpeed: Math.random() * 4 - 2
+                });
+            }
+
+            function renderParticles() {
+                cCtx.clearRect(0, 0, cCanvas.width, cCanvas.height);
+                particles.forEach(p => {
+                    p.y += p.speedY;
+                    p.x += p.speedX;
+                    p.rotation += p.rotSpeed;
+
+                    if (p.y > cCanvas.height) p.y = -10;
+
+                    cCtx.save();
+                    cCtx.translate(p.x, p.y);
+                    cCtx.rotate((p.rotation * Math.PI) / 180);
+                    cCtx.fillStyle = p.color;
+                    cCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+                    cCtx.restore();
+                });
+                confettiAnimationId = requestAnimationFrame(renderParticles);
+            }
+
+            renderParticles();
+        }
+
+        function stopConfetti() {
+            if (confettiAnimationId) {
+                cancelAnimationFrame(confettiAnimationId);
+            }
+            const cCanvas = document.getElementById('confettiCanvas');
+            const cCtx = cCanvas.getContext('2d');
+            cCtx.clearRect(0, 0, cCanvas.width, cCanvas.height);
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/[&<>"']/g, function(m) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m];
+            });
+        }
+
+        window.addEventListener('resize', () => {
+            const container = marqueeCanvas.parentElement;
+            if (container) {
+                marqueeCanvas.width = container.clientWidth;
+                renderMarqueeStage();
+            }
+        });
+
+        window.onload = function() {
+            lucide.createIcons();
+            const container = marqueeCanvas.parentElement;
+            if (container) {
+                marqueeCanvas.width = container.clientWidth;
+            }
+            loadSampleData();
+        };
+    </script>
+</body>
+</html>
